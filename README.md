@@ -55,6 +55,7 @@ payout.**
 | Monetization | Tiered commission, no fixed fee — levels Inicial → Pro → Élite, earned by events that actually sell · buyer service fee |
 | Sales model | Mandate-based: PeakShot sells on the photographer's behalf, with commission regimes and VAT |
 | Payouts | Wallet with 48h hold; automatic payout run Sundays 20:00 UTC |
+| Upload pipeline | Browser uploads straight to Blob in 4 MB blocks; a queue-driven **Media Worker** (Azure Container Apps, scale-to-zero) verifies, processes and indexes each photo |
 | Storage | Azure Blob Storage (active), local fallback |
 | Auth | Email/password, email sign-in codes, Google sign-in · JWT for APIs |
 
@@ -68,6 +69,7 @@ services; Web exposes pages and APIs.
 
 ```mermaid
 flowchart TD
+    WORKER["Media Worker<br/><i>Container Apps · 0–3 replicas · queue-driven</i>"]
     WEB["Web<br/><i>85 Razor pages · 13 API controllers · JWT auth</i>"]
     APP["Application<br/><i>51 services · use cases · DTOs</i>"]
     INFRA["Infrastructure<br/><i>37 repositories · ADO.NET · external services</i>"]
@@ -82,6 +84,10 @@ flowchart TD
     INFRA -->|blob storage| BLOB["Azure Blob Storage"]
     INFRA -->|outbox| MAIL["Transactional email"]
     WEB -->|Webpay Plus| PAY["Transbank"]
+    WEB -->|scoped SAS · direct upload| BLOB
+    BLOB -->|Event Grid → queue| WORKER
+    WORKER -->|hash · previews · insert| INFRA
+    WORKER -->|face + bib analysis| AWS
 ```
 
 The data-access layer deliberately uses **ADO.NET against stored procedures** rather than an ORM —
@@ -97,6 +103,7 @@ and a clean Repository boundary between business logic and persistence. A dedica
 |---|---|---|
 | **Facial recognition** | Match an athlete's selfie to the photos they appear in; auto-group uploads by athlete | `AwsPhotoAnalysisService`, `PhotoFaceRepository`, `RekognitionWorker` |
 | **Selfies** | Store an athlete's selfie and reuse it via signed links, with validation rules | `SelfieService`, `SelfieLinkSigner`, `SelfieRules` |
+| **Media worker** | Ingest outside the web app: verify hash, decode once, copy to originals, render watermarked preview, feed Rekognition, record each upload session | `PeakShot.MediaWorker`, `UploadSessionRepository`, `PhotoProcessingService` |
 | **Photo search** | Search within an event by face or bib number; rate-limited face search | `DbPhotoSearchService`, `PhotoSearchController` |
 | **Catalog & portfolio** | Public event galleries, photographer profiles and portfolios, SEO-friendly slugs with redirects | `PortfolioService`, `PhotographerProfileService`, `SlugRedirectService` |
 | **Cart & checkout** | Cart, orders, discount codes, abandoned-cart recovery, secure original downloads | `CartService`, `OrderService`, `DiscountCodeService`, `AbandonedCartService` |
@@ -165,6 +172,23 @@ and a clean Repository boundary between business logic and persistence. A dedica
 - **Trade-off:** a much larger domain surface (15+ services) — accepted because pre-paid demand is
   the strongest incentive for photographers to publish on PeakShot.
 
+### ADR 5 — Photo ingest outside the monolith (direct-to-Blob + media worker)
+
+- **Problem:** every original (up to ~37 MB) went through the web server, which then hashed,
+  decoded and watermarked it. On a small App Service plan, large event uploads competed with
+  customer traffic for CPU, memory and request time.
+- **Decision:** the browser uploads each photo directly to Blob Storage in 4 MB blocks using a SAS
+  scoped to a single blob. Event Grid enqueues a message; a separate **Media Worker** on Azure
+  Container Apps (0–3 replicas) verifies the hash, decodes the image **once**, produces the preview
+  and the Rekognition input, inserts the photo and queues analysis. An `UploadSessions` table is the
+  source of truth, claimed with leases so a repeated message is a no-op.
+- **Rationale:** the web app no longer receives or decodes a single photo byte; the worker scales to
+  zero when idle and out under load; the original is never reachable through the upload credential.
+- **Trade-off:** more moving parts (queue, Event Grid, worker, sweeper jobs). Mitigated by rolling
+  it out behind a mode switch (`Legacy` / `Pilot` / `Offloaded`) with per-photographer opt-in, so the
+  previous path stayed available while it was measured and tuned — SQL calls per photo were cut
+  from 18 to 8 along the way.
+
 ---
 
 ## Marketplace economics flow
@@ -213,7 +237,8 @@ sequenceDiagram
 | Data | SQL Server · ADO.NET · stored procedures (versioned migrations) |
 | Frontend | Razor pages · JavaScript |
 | Auth | Cookie sessions · JWT · Google sign-in · email sign-in codes |
-| Cloud AI | AWS Rekognition (background worker) |
+| Cloud AI | AWS Rekognition (media worker) |
+| Background processing | Azure Container Apps media worker · Azure Storage queue + Event Grid |
 | Storage | Azure Blob Storage (active) · local fallback |
 | Payments | Transbank Webpay Plus |
 | Email | Outbox-based transactional email |
