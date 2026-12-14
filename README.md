@@ -11,14 +11,14 @@
 ![AWS Rekognition](https://img.shields.io/badge/AWS_Rekognition-FF9900?logo=amazonaws&logoColor=white)
 ![Transbank](https://img.shields.io/badge/Transbank_Webpay_Plus-E30613?logoColor=white)
 ![Build](https://img.shields.io/badge/build-passing-success)
-![Tests](https://img.shields.io/badge/tests-2%2C208-success)
+![Tests](https://img.shields.io/badge/tests-2%2C717-success)
 ![Coverage](https://img.shields.io/badge/coverage_gate-%E2%89%A560%25-blue)
 
-> **Status.** In production at peakshot.cl. Beyond the core marketplace (auth, public gallery,
+> **Status** *(synced with the project status of 2026-12-10)*. In production at peakshot.cl. Beyond the core marketplace (auth, public gallery,
 > facial-recognition search, cart/checkout, photographer wallet & payouts, tier system, admin panel),
 > the platform now ships **event pre-sales**, a **podium photo** product, a **mandate-based sales
 > model** with buyer service fee and VAT handling, **Google sign-in**, **discount codes** and
-> **abandoned-cart recovery**. CI enforces a **60% line-coverage minimum** over 2,208 test methods.
+> **abandoned-cart recovery**. CI enforces a **60% line-coverage minimum** over 2,717 test methods.
 
 ---
 
@@ -45,14 +45,14 @@ payout.**
 |---|---|
 | Architecture | Clean Architecture, 4 layers — Domain / Application / Infrastructure / Web |
 | Data access | SQL Server with **pure ADO.NET + stored procedures** (no ORM) |
-| Application services | **49** |
-| Repositories | **32** |
-| API controllers | **12** |
-| Web pages | **83** (public, account, gallery, cart, orders, photographer, admin, legal) |
-| Tests | **2,208 test methods across 263 files** · ≥60% line coverage enforced in CI |
-| Photo matching | AWS Rekognition (face) + bib-number + keyword search · saved selfies with signed links |
+| Application services | **51** |
+| Repositories | **37** |
+| API controllers | **13** |
+| Web pages | **85** (public, account, gallery, cart, orders, photographer, admin, legal) |
+| Tests | **2,717 test methods across 327 files** · ≥60% line coverage enforced in CI |
+| Photo matching | AWS Rekognition (face) + bib-number search · saved selfies with signed links |
 | Payments | Transbank Webpay Plus |
-| Monetization | Tiered commission, no fixed fee — 15% → 12% → 10%, Founder 8% · buyer service fee |
+| Monetization | Tiered commission, no fixed fee — levels Inicial → Pro → Élite, earned by events that actually sell · buyer service fee |
 | Sales model | Mandate-based: PeakShot sells on the photographer's behalf, with commission regimes and VAT |
 | Payouts | Wallet with 48h hold; automatic payout run Sundays 20:00 UTC |
 | Storage | Azure Blob Storage (active), local fallback |
@@ -68,9 +68,9 @@ services; Web exposes pages and APIs.
 
 ```mermaid
 flowchart TD
-    WEB["Web<br/><i>83 Razor pages · 12 API controllers · JWT auth</i>"]
-    APP["Application<br/><i>49 services · use cases · DTOs</i>"]
-    INFRA["Infrastructure<br/><i>32 repositories · ADO.NET · external services</i>"]
+    WEB["Web<br/><i>85 Razor pages · 13 API controllers · JWT auth</i>"]
+    APP["Application<br/><i>51 services · use cases · DTOs</i>"]
+    INFRA["Infrastructure<br/><i>37 repositories · ADO.NET · external services</i>"]
     DOMAIN["Domain<br/><i>entities · enums · business rules</i>"]
 
     WEB --> APP
@@ -97,15 +97,15 @@ and a clean Repository boundary between business logic and persistence. A dedica
 |---|---|---|
 | **Facial recognition** | Match an athlete's selfie to the photos they appear in; auto-group uploads by athlete | `AwsPhotoAnalysisService`, `PhotoFaceRepository`, `RekognitionWorker` |
 | **Selfies** | Store an athlete's selfie and reuse it via signed links, with validation rules | `SelfieService`, `SelfieLinkSigner`, `SelfieRules` |
-| **Photo search** | Search within an event by face, bib number, or keyword; rate-limited face search | `DbPhotoSearchService`, `PhotoSearchController` |
+| **Photo search** | Search within an event by face or bib number; rate-limited face search | `DbPhotoSearchService`, `PhotoSearchController` |
 | **Catalog & portfolio** | Public event galleries, photographer profiles and portfolios, SEO-friendly slugs with redirects | `PortfolioService`, `PhotographerProfileService`, `SlugRedirectService` |
 | **Cart & checkout** | Cart, orders, discount codes, abandoned-cart recovery, secure original downloads | `CartService`, `OrderService`, `DiscountCodeService`, `AbandonedCartService` |
-| **Pre-sales** | Sell photo packs before the event: entitlements, redemption, folder release, delivery, refunds, balance transfers | `PresaleCheckoutService`, `PresaleEntitlementService`, `PresaleReleaseService`, `PresaleRefundService` |
-| **Podium** | Dedicated podium-photo product: upload, public listing, order emails | `PodiumUploadService`, `PodiumPublicService`, `PodiumOrderEmails` |
+| **Pre-sales** | Sell photo packs before the event: entitlements, curated per-athlete delivery folders (also for buying on behalf of someone else), redemption, folder release, refunds, balance transfers | `PresaleCheckoutService`, `PresaleEntitlementService`, `PresaleReleaseService`, `PresaleRefundService` |
+| **Podium / partner events** | Free official-podium photos for allied tournaments: admin and assigned-photographer upload, public tournament/edition pages, order emails | `PodiumUploadService`, `PodiumPublicService`, `PodiumOrderEmails` |
 | **Payments** | Transbank Webpay Plus hosted checkout | `PaymentsController`, `TransbankService` |
 | **Mandate & commissions** | Mandate acceptance per event, commission regimes, buyer service fee, VAT on orders | `CommissionService`, `MandateAcceptanceRepository`, `MandateReportRepository` |
 | **Photographer economics** | Wallet with 48h hold, sales, payout breakdowns, scheduled Sunday payouts | `WalletService`, `PayoutService`, `PayoutSchedulerService` |
-| **Tier system** | Commission tiers that lower with volume; auto-recalc, history, manual assign | `AdminTierService`, `TierRecalculationJobService`, `TierHistoryRepository` |
+| **Tier system** | Inicial · Pro · Élite levels earned by qualifying events; nightly evaluation with advance notices, history, manual assign and lock | `TierLevelService`, `AdminTierService`, `TierHistoryRepository` |
 | **Admin & operations** | Events, users, orders, commissions, payment center, payouts, Sunday operations, pre-sale liability & refunds, audit log, user impersonation | `AdminService`, `AuditService`, `ImpersonationService` |
 | **Security** | Keyed attempt limiting, login enumeration protection, return-URL policy, in-app browser detection | `KeyedAttemptLimiter`, `AdminRateLimitService` |
 
@@ -142,11 +142,14 @@ and a clean Repository boundary between business logic and persistence. A dedica
 
 - **Problem:** photographers won't adopt a tool with a fixed monthly fee before it has proven it
   sells their photos; the platform needs aligned incentives and a growth loop.
-- **Decision:** no subscription — a commission charged only on sales, **decreasing with volume**
-  (15% default → 12% at 3 events → 10% at 20 events; a permanent 8% Founder tier for the first 20
-  high-volume photographers). Tiers auto-recalculate, with full change history and manual override.
-- **Rationale:** zero upfront risk drives adoption; the declining rate rewards retention and turns
-  pricing itself into a reason to keep publishing here.
+- **Decision:** no subscription — a commission charged only on sales, **decreasing with level**.
+  Photographers move through **Inicial → Pro → Élite** based on *events that count*: a gallery event
+  counts once it has 20 photos and 3 distinct paying buyers (a pre-sale needs 3 distinct pack
+  buyers). Pro takes 3 counting events; Élite takes 10 events **and** 40 distinct buyers. Pro
+  downgrades are continuous and announced 30 and 7 days ahead; Élite is reviewed once a year, with
+  full change history and manual override or lock.
+- **Rationale:** zero upfront risk drives adoption; the declining rate rewards retention, and
+  requiring distinct paying buyers keeps the ladder from being gamed with friends and cheap events.
 - **Trade-off:** revenue per sale starts lower and depends on volume — a deliberate bet on adoption
   and retention over short-term take rate.
 
@@ -159,7 +162,7 @@ and a clean Repository boundary between business logic and persistence. A dedica
   an admin view of outstanding liability.
 - **Rationale:** separating "money paid" from "photos delivered" makes every edge case (partial
   delivery, refunds, debt, transfers) an explicit state instead of a manual fix.
-- **Trade-off:** a much larger domain surface (20+ services) — accepted because pre-paid demand is
+- **Trade-off:** a much larger domain surface (15+ services) — accepted because pre-paid demand is
   the strongest incentive for photographers to publish on PeakShot.
 
 ---
@@ -197,7 +200,7 @@ sequenceDiagram
 | Infrastructure | Stored-procedure signatures, Transbank, Rekognition backlog, watermarking, image processing, emails |
 | Web | Markup & wiring tests for critical pages, SEO, auth flows (Google, JWT, impersonation), Chile time-zone rendering |
 
-**2,208 test methods across 263 files**, with a **60% line-coverage gate enforced in CI** on `main`.
+**2,717 test methods across 327 files**, with a **60% line-coverage gate enforced in CI** on `main`.
 
 ---
 
@@ -214,7 +217,7 @@ sequenceDiagram
 | Storage | Azure Blob Storage (active) · local fallback |
 | Payments | Transbank Webpay Plus |
 | Email | Outbox-based transactional email |
-| Testing | 2,208 test methods · CI coverage gate ≥60% |
+| Testing | 2,717 test methods · CI coverage gate ≥60% |
 | Hosting | Production at peakshot.cl |
 
 ---
